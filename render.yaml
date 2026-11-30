@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: motor-expert-system
+    runtime: docker
+    plan: free
+    healthCheckPath: /

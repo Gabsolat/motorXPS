@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prolog Motor Fault Expert System</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
+<style>.eq{overflow-x:auto}.cell{min-width:2.5rem;text-align:center}canvas{max-height:320px}</style>
+</head>
+<body>
+<nav class="navbar bg-body-tertiary border-bottom sticky-top">
+ <div class="container">
+  <span class="navbar-brand fw-semibold">Prolog Motor Fault Expert System</span>
+  <button id="themeBtn" class="btn btn-outline-secondary btn-sm">Dark mode</button>
+ </div>
+</nav>
+
+<main class="container py-4">
+<section class="mb-4">
+ <h1 class="h3">Explainable diagnosis of three-phase induction motors</h1>
+ <p class="text-secondary">Knowledge, calculation, deduction, abduction, consistency checking, explanation and maintenance planning are all implemented in Prolog (SWI-Prolog). Flask only passes observations to Prolog and returns its JSON. Fault universe: \(F=\{F_B,F_U,F_M,F_L,F_O,F_T,F_E,F_S,F_N\}\), where \(F_B\) bearing fault, \(F_U\) rotor imbalance, \(F_M\) shaft misalignment, \(F_L\) mechanical looseness, \(F_O\) overload, \(F_T\) thermal condition, \(F_E\) electrical supply fault, \(F_S\) sensor (instrumentation) fault, \(F_N\) normal.</p>
+</section>
+
+<section class="card mb-4"><div class="card-header">Engineering and reasoning model</div><div class="card-body eq">
+\[P_{in}=\sqrt{3}\,V_L I_L\cos\varphi \qquad S=\sqrt{3}\,V_L I_L \qquad \Delta V=100\,\frac{|V_L-V_{nom}|}{V_{nom}}\]
+\[U_V=100\,\frac{\max_i|V_i-\bar V|}{\bar V} \qquad D_\omega=100\,\frac{|\omega-\omega_{ref}|}{\omega_{ref}} \qquad \lambda_I=\frac{I_L}{I_{rated}}\]
+\[\Delta T_m=T_m-T_a \qquad \Delta T_b=T_b-T_m \qquad S_V=\frac{V_{rms}}{V_{limit}}\]
+\[\mathrm{HighVibration}(x)\iff V_{rms}(x)>V_H \qquad \mathrm{HighTemperature}(x)\iff \Delta T_m(x)>\Delta T_H\]
+\[KB\cup E\models F \qquad KB\cup H\models O \qquad KB\cup O\cup D\not\models\bot \qquad D^{*}=\arg\min_{D}|D|\]
+\[\mathrm{Score}(d)=\sum_{i=1}^{m}w_i\,e_i(d) \qquad C(d)=\frac{\mathrm{Score}(d)}{\sum_{j}\mathrm{Score}(d_j)}\]
+\[\mathrm{Accuracy}=\frac{TP+TN}{TP+TN+FP+FN} \quad \mathrm{Precision}=\frac{TP}{TP+FP} \quad \mathrm{Recall}=\frac{TP}{TP+FN}\]
+\[F_1=2\,\frac{\mathrm{Precision}\cdot\mathrm{Recall}}{\mathrm{Precision}+\mathrm{Recall}} \qquad \bar T=\frac{1}{N}\sum_{i=1}^{N}T_i \qquad T_{max}=\max_{1\le i\le N}T_i\]
+<p class="small text-secondary mb-0">Symbols: \(V_L\) line voltage (V), \(V_{nom}\) nominal voltage (V), \(I_L\) line current (A), \(I_{rated}\) rated current (A), \(\varphi\) phase angle, \(V_i\) phase voltages, \(\bar V\) their mean, \(\omega\) shaft speed (rpm), \(\omega_{ref}\) rated speed (rpm), \(T_m\) winding temperature, \(T_b\) bearing temperature, \(T_a\) ambient temperature (all in deg C), \(V_{rms}\) vibration velocity (mm/s rms), \(V_{limit}\) vibration limit, \(V_H\) and \(\Delta T_H\) alarm thresholds, \(w_i\) evidence weight, \(e_i(d)\) support of evidence \(i\) for diagnosis \(d\), \(H\) hypothesis set, \(O\) observed symptoms, \(D\) abnormality assumptions, \(E\) symbolic evidence, \(N\) number of test cases, \(T_i\) reasoning time of case \(i\). The evidence score is a heuristic, not a probability.</p>
+</div></section>
+
+<section class="card mb-4"><div class="card-header d-flex justify-content-between"><span>Knowledge base (read from Prolog)</span><button class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#kbBox">Show / hide</button></div>
+ <div id="kbBox" class="collapse show card-body"><div id="kb" class="row g-3"></div></div></section>
+
+<section class="card mb-4"><div class="card-header">Data input and profiling</div><div class="card-body">
+ <p class="small text-secondary">Paste CSV (header row required: id, true_fault optional, then voltage, nominal_voltage, current, rated_current, temperature, ambient, bearing_temp, vib, speed, rated_speed, load_ratio, v_unb, i_unb), upload a file, or generate a synthetic set. Empty cells are treated as missing evidence. Synthetic cases are simulated, not industrial measurements.</p>
+ <textarea id="csv" class="form-control font-monospace mb-2" rows="6"></textarea>
+ <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+  <input type="file" id="file" accept=".csv" class="form-control form-control-sm w-auto">
+  <button id="gen" class="btn btn-outline-primary btn-sm">Generate synthetic set (seed 42)</button>
+  <button id="prof" class="btn btn-outline-secondary btn-sm">Profile data</button>
+  <button id="run" class="btn btn-primary btn-sm">Run Prolog diagnosis</button>
+ </div>
+ <div id="profile" class="table-responsive"></div>
+ <div class="d-flex gap-2 align-items-center mt-2"><select id="col" class="form-select form-select-sm w-auto"></select>
+  <button class="btn btn-sm btn-outline-secondary" onclick="dl('cHist','histogram')">Download PNG</button></div>
+ <canvas id="cHist" class="mt-2"></canvas>
+</div></section>
+
+<section id="out" class="d-none">
+ <div class="card mb-4"><div class="card-header d-flex justify-content-between"><span>Results</span><button class="btn btn-sm btn-outline-secondary" id="csvOut">Download results CSV</button></div>
+  <div class="card-body"><div id="kpi" class="row g-2 mb-3"></div><div class="table-responsive" style="max-height:340px;overflow:auto"><table class="table table-sm table-hover" id="tbl"></table></div></div></div>
+ <div class="row g-4 mb-4">
+  <div class="col-lg-6"><div class="card"><div class="card-header d-flex justify-content-between">Diagnosis distribution<button class="btn btn-sm btn-outline-secondary" onclick="dl('cDist','diagnosis_distribution')">PNG</button></div><div class="card-body"><canvas id="cDist"></canvas></div></div></div>
+  <div class="col-lg-6"><div class="card"><div class="card-header d-flex justify-content-between">Vibration against bearing temperature<button class="btn btn-sm btn-outline-secondary" onclick="dl('cScat','vibration_vs_bearing_temperature')">PNG</button></div><div class="card-body"><canvas id="cScat"></canvas></div></div></div>
+ </div>
+ <div class="card mb-4"><div class="card-header">Case explanation (click a row above)</div><div class="card-body"><div class="row g-3">
+  <div class="col-lg-6"><pre id="expl" class="small" style="white-space:pre-wrap"></pre></div>
+  <div class="col-lg-6"><div class="d-flex justify-content-between mb-1"><span class="small">Evidence score by hypothesis</span><button class="btn btn-sm btn-outline-secondary" onclick="dl('cRank','evidence_scores')">PNG</button></div><canvas id="cRank"></canvas></div></div></div></div>
+ <div class="card mb-4"><div class="card-header">Evaluation (cases with true_fault only)</div><div class="card-body table-responsive" id="metrics"></div></div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const F=['voltage','nominal_voltage','current','rated_current','temperature','ambient','bearing_temp','vib','speed','rated_speed','load_ratio','v_unb','i_unb'];
+const PAL=['#0d6efd','#dc3545','#198754','#fd7e14','#6f42c1','#20c997','#ffc107','#6c757d','#0dcaf0','#d63384'];
+let rows=[],res=[],ch={};
+function mk(id,cfg){if(ch[id])ch[id].destroy();ch[id]=new Chart($(id),cfg)}
+function dl(id,name){const c=$(id),t=document.createElement('canvas');t.width=c.width;t.height=c.height;const x=t.getContext('2d');x.fillStyle=getComputedStyle(document.body).backgroundColor;x.fillRect(0,0,t.width,t.height);x.drawImage(c,0,0);const a=document.createElement('a');a.href=t.toDataURL('image/png');a.download=name+'.png';a.click()}
+function setTheme(t){document.documentElement.setAttribute('data-bs-theme',t);localStorage.setItem('theme',t);$('themeBtn').textContent=t=='dark'?'Light mode':'Dark mode';Chart.defaults.color=t=='dark'?'#dee2e6':'#212529';Chart.defaults.borderColor=t=='dark'?'#495057':'#dee2e6';if(rows.length)hist();if(res.length)render()}
+$('themeBtn').onclick=()=>setTheme(document.documentElement.dataset.bsTheme=='dark'?'light':'dark');
+
+function parseCSV(t){const L=t.trim().split(/\r?\n/);const h=L[0].split(',').map(s=>s.trim());return L.slice(1).filter(l=>l.trim()).map(l=>{const c=l.split(','),o={};h.forEach((k,i)=>{const v=(c[i]??'').trim();o[k]=v===''?null:(['id','true_fault'].includes(k)||isNaN(v))?v:+v});return o})}
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function synth(){const r=rng(42),g=(m,s)=>m+s*Math.sqrt(-2*Math.log(r()+1e-12))*Math.cos(2*Math.PI*r());
+ const cl=['normal','bearing_fault','rotor_imbalance','shaft_misalignment','mechanical_looseness','overload','thermal_fault','electrical_fault','sensor_fault'];let out=['id,true_fault,'+F.join(',')],n=0;
+ cl.forEach(f=>{for(let i=0;i<15;i++){const T=g(70,3),c={voltage:g(415,3),nominal_voltage:415,current:g(80,4),rated_current:100,temperature:T,ambient:30,bearing_temp:T-g(8,2),vib:g(1.5,.4),speed:g(1480,5),rated_speed:1480,load_ratio:g(.8,.05),v_unb:g(.8,.3),i_unb:g(3,1.5)};
+  if(f=='bearing_fault'){c.bearing_temp=g(98,3);c.vib=g(5.5,.5)}
+  if(f=='rotor_imbalance'){c.vib=g(5.2,.5);c.speed=g(1415,6)}
+  if(f=='shaft_misalignment'){c.vib=g(5,.4);c.bearing_temp=T+g(15,1.5)-0}
+  if(f=='mechanical_looseness'){c.vib=g(6,.6)}
+  if(f=='overload'){c.current=g(118,3);c.load_ratio=g(1.15,.03);c.temperature=g(85,3)}
+  if(f=='thermal_fault'){c.temperature=g(118,3);c.load_ratio=g(1.06,.02);c.bearing_temp=g(75,3)}
+  if(f=='electrical_fault'){c.voltage=g(350,4);c.v_unb=g(4,.4);c.i_unb=g(14,1.5)}
+  if(f=='sensor_fault'){c.temperature=g(125,4)}
+  if(f=='shaft_misalignment')c.bearing_temp=Math.min(c.bearing_temp,c.temperature+14);
+  out.push([f+(++n),f,...F.map(k=>(+c[k]).toFixed(2))].join(','))}});return out.join('\n')}
+$('gen').onclick=()=>{$('csv').value=synth();profile()};
+$('file').onchange=e=>{const r=new FileReader();r.onload=()=>{$('csv').value=r.result;profile()};r.readAsText(e.target.files[0])};
+$('prof').onclick=profile;
+
+function profile(){rows=parseCSV($('csv').value);if(!rows.length)return;
+ const q=(a,p)=>{const i=(a.length-1)*p,l=Math.floor(i);return a[l]+(a[Math.min(l+1,a.length-1)]-a[l])*(i-l)};
+ let h='<table class="table table-sm"><thead><tr><th>Variable</th><th>n</th><th>Missing</th><th>Mean</th><th>SD</th><th>Min</th><th>Max</th><th>IQR outliers</th></tr></thead><tbody>';
+ F.forEach(k=>{const v=rows.map(r=>r[k]).filter(x=>typeof x=='number').sort((a,b)=>a-b);if(!v.length)return;const m=v.reduce((a,b)=>a+b)/v.length,sd=Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/Math.max(v.length-1,1)),q1=q(v,.25),q3=q(v,.75),o=v.filter(x=>x<q1-1.5*(q3-q1)||x>q3+1.5*(q3-q1)).length;
+  h+=`<tr><td>${k}</td><td>${v.length}</td><td>${rows.length-v.length}</td><td>${m.toFixed(2)}</td><td>${sd.toFixed(2)}</td><td>${v[0]}</td><td>${v[v.length-1]}</td><td>${o}</td></tr>`});
+ $('profile').innerHTML=h+'</tbody></table>';$('col').innerHTML=F.map(k=>`<option>${k}</option>`).join('');$('col').value='vib';$('col').onchange=hist;hist()}
+function hist(){const k=$('col').value,v=rows.map(r=>r[k]).filter(x=>typeof x=='number');if(!v.length)return;const a=Math.min(...v),b=Math.max(...v),n=12,w=(b-a)/n||1,c=Array(n).fill(0);v.forEach(x=>c[Math.min(n-1,Math.floor((x-a)/w))]++);
+ mk('cHist',{type:'bar',data:{labels:c.map((_,i)=>(a+i*w).toFixed(1)),datasets:[{label:'Count of '+k,data:c,backgroundColor:PAL[0]}]},options:{plugins:{legend:{display:false}},scales:{x:{title:{display:true,text:k}},y:{title:{display:true,text:'Frequency'}}}}})}
+
+$('run').onclick=async()=>{if(!rows.length)profile();$('run').disabled=true;
+ try{const r=await fetch('/api/diagnose',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cases:rows})}),j=await r.json();if(j.error)throw new Error(j.error);res=j.results;render()}catch(e){alert('Prolog error: '+e.message)}$('run').disabled=false};
+
+function render(){$('out').classList.remove('d-none');const cls=[...new Set(res.map(r=>r.diagnosis))].sort(),ms=res.map(r=>r.ms),nov=res.filter(r=>r.diagnosis!='undetermined').length;
+ const kp=[['Cases',res.length],['Coverage',(100*nov/res.length).toFixed(1)+'%'],['Mean time',(ms.reduce((a,b)=>a+b)/ms.length).toFixed(2)+' ms'],['Max time',Math.max(...ms).toFixed(2)+' ms'],['Plan validity',(100*res.filter(r=>r.plan_valid).length/res.length).toFixed(1)+'%'],['Explainability',(100*res.filter(r=>r.rules.length&&r.rationale).length/res.length).toFixed(1)+'%']];
+ $('kpi').innerHTML=kp.map(([a,b])=>`<div class="col-6 col-md-2"><div class="border rounded p-2"><div class="small text-secondary">${a}</div><div class="fw-semibold">${b}</div></div></div>`).join('');
+ $('tbl').innerHTML='<thead><tr><th>Case</th><th>True</th><th>Diagnosis</th><th>Score share</th><th>Other fired</th><th>Rules</th><th>Missing</th><th>ms</th></tr></thead><tbody>'+res.map((r,i)=>`<tr style="cursor:pointer" onclick="show(${i})"><td>${r.id}</td><td>${r.truth}</td><td>${r.diagnosis}</td><td>${r.confidence.toFixed(2)}</td><td>${r.multiple.filter(f=>f!=r.diagnosis).join(', ')}</td><td>${r.rules.join(' ')}</td><td>${r.missing.length}</td><td>${r.ms.toFixed(2)}</td></tr>`).join('')+'</tbody>';
+ mk('cDist',{type:'bar',data:{labels:cls,datasets:[{label:'Cases',data:cls.map(c=>res.filter(r=>r.diagnosis==c).length),backgroundColor:cls.map((_,i)=>PAL[i%10])}]},options:{plugins:{legend:{display:false}},scales:{y:{title:{display:true,text:'Number of cases'}}}}});
+ mk('cScat',{type:'scatter',data:{datasets:cls.map((c,i)=>({label:c,backgroundColor:PAL[i%10],data:res.filter(r=>r.diagnosis==c&&r.observed.vib!=null&&r.observed.bearing_temp!=null).map(r=>({x:r.observed.bearing_temp,y:r.observed.vib}))}))},options:{scales:{x:{title:{display:true,text:'Bearing temperature (deg C)'}},y:{title:{display:true,text:'Vibration (mm/s rms)'}}}}});
+ metrics();show(0)}
+function show(i){const r=res[i];$('expl').textContent=`Case ${r.id}\nObserved: ${JSON.stringify(r.observed)}\nDerived: ${JSON.stringify(r.derived)}\nSymbols true: ${r.symptoms.join(', ')||'none'}\nRules fired: ${r.rules.join(', ')}\nDiagnosis: ${r.diagnosis}\nRejected: ${r.rejected.map(x=>x.fault+' ('+x.reason+')').join('; ')||'none'}\nAbductive minimal sets: ${JSON.stringify(r.abductive.slice(0,5))}\nConsistent minimal diagnoses: ${JSON.stringify(r.consistent)}\nConflicts: ${JSON.stringify(r.conflicts)}\nMissing evidence: ${r.missing.join(', ')||'none'}\nPlan: ${r.plan.join(' > ')} (valid: ${r.plan_valid})`;
+ const k=r.ranking.length?r.ranking:[{fault:'normal',score:1}];mk('cRank',{type:'bar',data:{labels:k.map(x=>x.fault),datasets:[{label:'Score',data:k.map(x=>x.score),backgroundColor:PAL[0]}]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{title:{display:true,text:'Heuristic evidence score'}}}}})}
+function metrics(){const L=res.filter(r=>r.truth&&r.truth!='none');if(!L.length){$('metrics').textContent='No true_fault column supplied.';return}
+ const cls=[...new Set(L.flatMap(r=>[r.truth,r.diagnosis]))].sort(),cm=cls.map(a=>cls.map(b=>L.filter(r=>r.truth==a&&r.diagnosis==b).length));
+ let P=0,R=0,f=0,t=`<p>Accuracy: <b>${(100*L.filter(r=>r.truth==r.diagnosis).length/L.length).toFixed(1)}%</b> on ${L.length} cases</p><table class="table table-sm"><thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead><tbody>`;
+ cls.forEach((c,i)=>{const tp=cm[i][i],fp=cls.reduce((s,_,j)=>s+cm[j][i],0)-tp,fn=cm[i].reduce((a,b)=>a+b)-tp,p=tp+fp?tp/(tp+fp):0,rc=tp+fn?tp/(tp+fn):0,f1=p+rc?2*p*rc/(p+rc):0;P+=p;R+=rc;f+=f1;t+=`<tr><td>${c}</td><td>${p.toFixed(3)}</td><td>${rc.toFixed(3)}</td><td>${f1.toFixed(3)}</td></tr>`});
+ const K=cls.length;t+=`<tr class="fw-semibold"><td>Macro average</td><td>${(P/K).toFixed(3)}</td><td>${(R/K).toFixed(3)}</td><td>${(f/K).toFixed(3)}</td></tr></tbody></table><p class="mb-1">Confusion matrix (rows true, columns predicted)</p><table class="table table-sm table-bordered"><thead><tr><th></th>${cls.map(c=>'<th class="cell">'+c.slice(0,8)+'</th>').join('')}</tr></thead><tbody>`;
+ const mx=Math.max(...cm.flat());cm.forEach((r,i)=>{t+=`<tr><th>${cls[i]}</th>`+r.map(v=>`<td class="cell" style="background:rgba(13,110,253,${v/mx*.7})">${v}</td>`).join('')+'</tr>'});$('metrics').innerHTML=t+'</tbody></table>'}
+$('csvOut').onclick=()=>{const h='id,true_fault,diagnosis,score_share,other_fired,rules,plan,plan_valid,ms\n',b=res.map(r=>[r.id,r.truth,r.diagnosis,r.confidence.toFixed(3),'"'+r.multiple.join(' ')+'"',r.rules.join(' '),'"'+r.plan.join('>')+'"',r.plan_valid,r.ms.toFixed(3)].join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([h+b],{type:'text/csv'}));a.download='diagnosis_results.csv';a.click()};
+
+fetch('/api/kb').then(r=>r.json()).then(k=>{const T=(h,rows)=>`<div class="col-lg-6"><h6>${h}</h6><div class="table-responsive" style="max-height:260px;overflow:auto"><table class="table table-sm small">${rows}</table></div></div>`;
+ $('kb').innerHTML=T('Thresholds with provenance',k.thresholds.map(x=>`<tr><td>${x.name}</td><td>${x.value}</td><td>${x.kind}</td><td>${x.source}</td></tr>`).join(''))+T('Diagnostic rules (Horn clauses)',k.rules.map(x=>`<tr><td>${x.id}</td><td>${x.fault}</td><td>${x.conditions.join(', ')}</td></tr>`).join(''))}).catch(()=>{});
+setTheme(localStorage.getItem('theme')||'light');
+</script>
+</body></html>
